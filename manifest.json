@@ -1,0 +1,10 @@
+{
+  "id": "golarion-map",
+  "name": "Golarion Map",
+  "version": "0.1.0",
+  "minAppVersion": "1.7.2",
+  "description": "The PathfinderWiki's interactive map of Golarion inside your vault, with pins you can link to notes, drag around, and jump to from links.",
+  "author": "AbbyUsesAIThatCodes",
+  "authorUrl": "https://github.com/AbbyUsesAIThatCodes",
+  "isDesktopOnly": false
+}

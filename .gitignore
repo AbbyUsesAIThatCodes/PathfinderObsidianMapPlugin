@@ -1,0 +1,10 @@
+node_modules/
+main.js
+styles.css
+dev/out/
+*.pmtiles
+mapdata/
+data.json
+.DS_Store
+demo-vault/.obsidian/*
+!demo-vault/.obsidian/community-plugins.json
