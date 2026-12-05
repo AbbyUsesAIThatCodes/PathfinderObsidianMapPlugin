@@ -97,27 +97,60 @@ export interface SearchEntry {
   /** [west, south, east, north]; for single points west === east. */
   bbox: [number, number, number, number];
   isPoint: boolean;
+  /** Set when the place does not exist in the era being searched: the era
+   *  (timeIndex) in which it last existed, so the map can switch to it. */
+  otherEraId?: number;
 }
+
+type TimeRange = { timeStart?: number; timeEnd?: number };
 
 interface RawSearch {
   category: string;
   // bbox is [lng, lat] for points and [west, south, east, north] for areas.
-  entries: { label: string; timed: { timeIndex?: { timeStart?: number; timeEnd?: number }; bbox: number[] }[] }[];
+  // timeIndex is the [timeStart, timeEnd) range of eras the shape applies to.
+  entries: { label: string; timed: { timeIndex?: TimeRange; bbox: number[] }[] }[];
 }
 
-/** Flattens the official search.json to one entry per place (current era). */
-export async function loadSearchIndex(backend: DataBackend): Promise<SearchEntry[]> {
+export interface SearchPlace {
+  label: string;
+  category: string;
+  variants: { range: TimeRange; bbox: [number, number, number, number]; isPoint: boolean }[];
+}
+
+/** Loads the official search.json, keeping each place's shape per era. */
+export async function loadSearchIndex(backend: DataBackend): Promise<SearchPlace[]> {
   const raw = await readJson<RawSearch[]>(backend, "search.json");
-  const out: SearchEntry[] = [];
+  const out: SearchPlace[] = [];
   for (const cat of raw) {
     for (const e of cat.entries) {
-      if (!e.timed?.length) continue;
-      // timeIndex 0 is the present day (the style's default).
-      const now = e.timed.find((t) => (t.timeIndex?.timeStart ?? -Infinity) <= 0 && 0 <= (t.timeIndex?.timeEnd ?? Infinity));
-      const b = (now ?? e.timed[e.timed.length - 1]).bbox;
-      if (b.length === 2) out.push({ label: e.label, category: cat.category, bbox: [b[0], b[1], b[0], b[1]], isPoint: true });
-      else if (b.length === 4) out.push({ label: e.label, category: cat.category, bbox: b as SearchEntry["bbox"], isPoint: false });
+      const variants: SearchPlace["variants"] = [];
+      for (const t of e.timed ?? []) {
+        const b = t.bbox;
+        if (b.length === 2) variants.push({ range: t.timeIndex ?? {}, bbox: [b[0], b[1], b[0], b[1]], isPoint: true });
+        else if (b.length === 4) variants.push({ range: t.timeIndex ?? {}, bbox: b as SearchEntry["bbox"], isPoint: false });
+      }
+      if (variants.length) out.push({ label: e.label, category: cat.category, variants });
     }
+  }
+  return out;
+}
+
+const inRange = (id: number, r: TimeRange) => (r.timeStart ?? -Infinity) <= id && id < (r.timeEnd ?? Infinity);
+
+/** One search entry per place, as it was in era `eraId` (0 = present). Places
+ *  from other eras are included too, marked with the era they last existed in. */
+export function searchEntriesForEra(places: SearchPlace[], eraId: number): SearchEntry[] {
+  const out: SearchEntry[] = [];
+  for (const p of places) {
+    const here = p.variants.find((v) => inRange(eraId, v.range));
+    if (here) {
+      out.push({ label: p.label, category: p.category, bbox: here.bbox, isPoint: here.isPoint });
+      continue;
+    }
+    // Most recent variant: the one with the highest (latest) end.
+    const last = p.variants.reduce((a, b) => ((b.range.timeEnd ?? Infinity) > (a.range.timeEnd ?? Infinity) ? b : a));
+    const lastEra = Math.min((last.range.timeEnd ?? 1) - 1, 0);
+    out.push({ label: p.label, category: p.category, bbox: last.bbox, isPoint: last.isPoint, otherEraId: lastEra });
   }
   return out;
 }

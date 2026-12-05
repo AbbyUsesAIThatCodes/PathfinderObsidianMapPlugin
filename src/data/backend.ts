@@ -26,6 +26,9 @@ export interface DataBackend {
   manifest(): Promise<MapManifest>;
   readFile(path: string): Promise<ArrayBuffer>;
   readRange(path: string, offset: number, length: number): Promise<ArrayBuffer>;
+  /** Only for the official website: its front page, which names the app's
+   *  JavaScript bundle (where the timeline's eras are defined). */
+  readSitePage?(path: string): Promise<string | undefined>;
 }
 
 export class NotFoundError extends Error {
@@ -121,6 +124,11 @@ export class HttpBackend implements DataBackend {
   private async url(path: string): Promise<string> {
     await this.manifest();
     return `${this.base}/${path}`;
+  }
+
+  async readSitePage(path: string): Promise<string | undefined> {
+    const res = await this.http(`${this.root}/${path.replace(/^\/+/, "")}`, {}).catch(() => undefined);
+    return res && res.status === 200 ? new TextDecoder().decode(res.body) : undefined;
   }
 
   async readFile(path: string): Promise<ArrayBuffer> {

@@ -1,4 +1,5 @@
-import { MarkdownView, Notice, Platform, Plugin, TFile, debounce, requestUrl, type Editor } from "obsidian";
+import { FuzzySuggestModal, MarkdownView, type FuzzyMatch, Notice, Platform, Plugin, TFile, debounce, requestUrl, type Editor } from "obsidian";
+import { eraForYear, type Era } from "./map/timeline";
 import { HttpBackend, OFFICIAL_ROOT, type DataBackend, type HttpRequest } from "./data/backend";
 import { registerProtocols, unregisterProtocols } from "./map/protocols";
 import { PinStore } from "./notes/pins";
@@ -100,9 +101,11 @@ export default class GolarionMapPlugin extends Plugin {
       id: "insert-view-link",
       name: "Insert link to the current map view",
       editorCallback: (editor: Editor) => {
-        const at = this.mapView()?.centerAndZoom() ?? this.settings.lastView;
-        const text = editor.getSelection() || "Map";
-        editor.replaceSelection(markdownLink(text, locationUrl(at.lat, at.lng, at.zoom)));
+        const view = this.mapView();
+        const at = view?.centerAndZoom() ?? this.settings.lastView;
+        const year = view ? view.linkYear() : (this.settings.lastYear ?? undefined);
+        const text = editor.getSelection() || (year ? `Map (${year} AR)` : "Map");
+        editor.replaceSelection(markdownLink(text, locationUrl(at.lat, at.lng, at.zoom, year)));
       },
     });
 
@@ -118,6 +121,15 @@ export default class GolarionMapPlugin extends Plugin {
             .writeText(markdownLink(pin.name, noteUrl(pin.file.path)))
             .then(() => new Notice("Map link copied."));
         return true;
+      },
+    });
+
+    this.addCommand({
+      id: "set-year",
+      name: "Show the map in another year…",
+      callback: async () => {
+        const view = await this.openMap();
+        if (view) new EraPicker(this, view.eras(), (era) => view.setEra(era)).open();
       },
     });
 
@@ -303,5 +315,31 @@ export default class GolarionMapPlugin extends Plugin {
   async saveSettings(sourceChanged = false): Promise<void> {
     await this.saveData(this.settings);
     if (sourceChanged) await this.resetSource();
+  }
+}
+
+class EraPicker extends FuzzySuggestModal<Era> {
+  constructor(
+    plugin: GolarionMapPlugin,
+    private readonly eras: Era[],
+    private readonly choose: (e: Era) => void,
+  ) {
+    super(plugin.app);
+    this.setPlaceholder("Pick an era (type a year, e.g. 4710)");
+  }
+  getItems(): Era[] {
+    return [...this.eras].reverse();
+  }
+  getItemText(e: Era): string {
+    return e.label;
+  }
+  getSuggestions(query: string): FuzzyMatch<Era>[] {
+    // A typed year jumps straight to the era that contains it.
+    const year = /^\s*(\d{3,5})\s*(ar)?\s*$/i.exec(query);
+    if (year) return [{ item: eraForYear({ eras: this.eras, source: "built-in" }, Number(year[1])), match: { score: 0, matches: [] } }];
+    return super.getSuggestions(query);
+  }
+  onChooseItem(e: Era): void {
+    this.choose(e);
   }
 }

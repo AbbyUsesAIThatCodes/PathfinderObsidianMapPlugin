@@ -15,7 +15,19 @@ import {
 import * as maplibregl from "maplibre-gl";
 import { type Map as MlMap, type MapMouseEvent } from "maplibre-gl";
 import type GolarionMapPlugin from "./main";
-import { createGolarionMap, loadSearchIndex, parseWikiPopup, wikiLocationAt, WikiTexts, WIKI_LOCATION_LAYERS, type SearchEntry } from "./map/golarionMap";
+import {
+  createGolarionMap,
+  loadSearchIndex,
+  parseWikiPopup,
+  searchEntriesForEra,
+  wikiLocationAt,
+  WikiTexts,
+  WIKI_LOCATION_LAYERS,
+  type SearchEntry,
+  type SearchPlace,
+} from "./map/golarionMap";
+import { applyEra, BUILT_IN, eraById, eraForYear, loadTimeline, present, type Era, type Timeline } from "./map/timeline";
+import { TimeSlider } from "./map/timeSlider";
 import { PinLayer } from "./map/pinLayer";
 import type { NotePin } from "./notes/pins";
 import type { Geometry } from "geojson";
@@ -28,7 +40,10 @@ export class GolarionMapView extends ItemView {
   private pins: PinLayer | undefined;
   private pinData = new Map<string, NotePin>();
   private wikiTexts: WikiTexts | undefined;
-  private searchIndex: Promise<SearchEntry[]> | undefined;
+  private searchIndex: Promise<SearchPlace[]> | undefined;
+  private timeline: Timeline = BUILT_IN;
+  private era: Era = present(BUILT_IN);
+  private slider: TimeSlider | undefined;
   private editMode = false;
   private editAction: HTMLElement | undefined;
   private noteLeaf: WorkspaceLeaf | undefined;
@@ -98,6 +113,7 @@ export class GolarionMapView extends ItemView {
         console.warn("[golarion-map] search index unavailable", e);
         return [];
       });
+      this.timeline = await loadTimeline(backend).catch(() => BUILT_IN);
     } catch (e) {
       loading.remove();
       this.showError(e);
@@ -105,6 +121,13 @@ export class GolarionMapView extends ItemView {
     }
     this.map = map;
     map.once("load", () => loading.remove());
+
+    // The timeline: start in the era of a pending link, else the last one used.
+    const year = this.pending?.year ?? this.plugin.settings.lastYear;
+    this.era = year == null ? present(this.timeline) : eraForYear(this.timeline, year);
+    applyEra(map, this.era);
+    this.slider = new TimeSlider(this.timeline, this.era, (era) => this.setEra(era));
+    map.addControl(this.slider, "top-left");
     // Obsidian panes resize without a window resize event.
     this.registerEvent(this.app.workspace.on("resize", () => this.map?.resize()));
 
@@ -149,6 +172,39 @@ export class GolarionMapView extends ItemView {
       this.pending = undefined;
       map.once("load", () => this.goTo(t));
     }
+  }
+
+  // ---------------------------------------------------------- timeline
+
+  /** Shows the map as it was in `era` and remembers the choice. */
+  setEra(era: Era): void {
+    this.era = era;
+    if (this.map) applyEra(this.map, era);
+    this.slider?.set(era);
+    const isNow = era.id === present(this.timeline).id;
+    this.plugin.settings.lastYear = isNow ? null : era.year;
+    void this.plugin.saveSettings();
+  }
+
+  /** The year to put in links, or undefined for the present day. */
+  linkYear(): number | undefined {
+    return this.era.id === present(this.timeline).id ? undefined : this.era.year;
+  }
+
+  currentEra(): Era {
+    return this.era;
+  }
+
+  eras(): Era[] {
+    return this.timeline.eras;
+  }
+
+  setEraById(id: number): void {
+    this.setEra(eraById(this.timeline, id));
+  }
+
+  eraLabel(id: number): string {
+    return eraById(this.timeline, id).label;
   }
 
   private showError(e: unknown): void {
@@ -264,7 +320,7 @@ export class GolarionMapView extends ItemView {
       );
     menu.addSeparator();
     menu.addItem((i) =>
-      i.setTitle("Copy link to this spot").setIcon("link").onClick(() => this.copy(markdownLink("Map", locationUrl(lat, lng, zoom)))),
+      i.setTitle("Copy link to this spot").setIcon("link").onClick(() => this.copy(markdownLink("Map", locationUrl(lat, lng, zoom, this.linkYear())))),
     );
     menu.addItem((i) =>
       i.setTitle(this.editMode ? "Stop editing pins" : "Edit pins").setIcon("pencil").onClick(() => this.setEditMode(!this.editMode)),
@@ -304,7 +360,7 @@ export class GolarionMapView extends ItemView {
       };
     }
     actions.createEl("button", { text: "Copy link" }).onclick = () =>
-      this.copy(markdownLink(title ?? "Map", locationUrl(coords[1], coords[0], Math.max(this.map?.getZoom() ?? 0, 8))));
+      this.copy(markdownLink(title ?? "Map", locationUrl(coords[1], coords[0], Math.max(this.map?.getZoom() ?? 0, 8), this.linkYear())));
 
     this.popup?.remove();
     this.popup = new maplibregl.Popup({ maxWidth: "340px" }).setLngLat(coords).setDOMContent(el).addTo(this.map);
@@ -343,6 +399,7 @@ export class GolarionMapView extends ItemView {
       map.once("load", () => void this.goTo(t));
       return;
     }
+    if (t.year !== undefined) this.setEra(eraForYear(this.timeline, t.year));
     let lat = t.lat;
     let lng = t.lng;
     let zoom = t.zoom;
@@ -382,7 +439,7 @@ export class GolarionMapView extends ItemView {
 
   private copyViewLink(): void {
     const v = this.centerAndZoom();
-    if (v) this.copy(markdownLink("Map", locationUrl(v.lat, v.lng, v.zoom)));
+    if (v) this.copy(markdownLink("Map", locationUrl(v.lat, v.lng, v.zoom, this.linkYear())));
   }
 
   private copy(text: string): void {
@@ -390,8 +447,8 @@ export class GolarionMapView extends ItemView {
   }
 
   async openSearch(): Promise<void> {
-    const official = (await this.searchIndex) ?? [];
-    new SearchModal(this, [...this.pinData.values()], official).open();
+    const places = (await this.searchIndex) ?? [];
+    new SearchModal(this, [...this.pinData.values()], searchEntriesForEra(places, this.era.id)).open();
   }
 
   fitBox(bbox: [number, number, number, number]): void {
@@ -432,11 +489,17 @@ class SearchModal extends FuzzySuggestModal<SearchItem> {
       cls: "gm-suggest-kind",
       text: m.item.kind === "pin" ? "your note" : m.item.entry.category.replace(/[-_]/g, " "),
     });
+    if (m.item.kind === "wiki" && m.item.entry.otherEraId !== undefined)
+      el.createSpan({ cls: "gm-suggest-era", text: `⏳ ${this.view.eraLabel(m.item.entry.otherEraId)}` });
   }
   onChooseItem(i: SearchItem): void {
     if (i.kind === "pin") void this.view.goTo({ note: i.pin.file.path });
-    else if (i.entry.isPoint) void this.view.goTo({ lng: i.entry.bbox[0], lat: i.entry.bbox[1] });
-    else this.view.fitBox(i.entry.bbox);
+    else {
+      // A place from another era: show the map as it was then.
+      if (i.entry.otherEraId !== undefined) this.view.setEraById(i.entry.otherEraId);
+      if (i.entry.isPoint) void this.view.goTo({ lng: i.entry.bbox[0], lat: i.entry.bbox[1] });
+      else this.view.fitBox(i.entry.bbox);
+    }
   }
 }
 

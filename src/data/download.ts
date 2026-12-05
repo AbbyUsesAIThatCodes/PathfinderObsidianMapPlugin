@@ -9,6 +9,7 @@ import * as fs from "fs";
 import * as path from "path";
 import type { StyleSpecification } from "maplibre-gl";
 import { HttpBackend, NotFoundError, type MapManifest } from "./backend";
+import { loadTimeline } from "../map/timeline";
 
 const PIECE = 16 * 1024 * 1024;
 
@@ -60,6 +61,10 @@ export async function downloadMap(
   report("Style and search index");
   const styleBuf = (await save("style.json"))!;
   await save("search.json", true);
+  // The timeline's eras come from the site's JavaScript; keep a copy offline.
+  const timeline = await loadTimeline(source);
+  if (timeline.source === "site")
+    await fs.promises.writeFile(path.join(tmp, "timeline.json"), JSON.stringify({ eras: timeline.eras }, null, 2));
   for (let i = 0; i < 10; i++) await save(`extra/${i}.json`, true);
 
   report("Icons");
