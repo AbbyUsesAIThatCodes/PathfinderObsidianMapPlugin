@@ -1,0 +1,37 @@
+{
+  "name": "golarion-map",
+  "version": "0.1.0",
+  "description": "Interactive Golarion map (PathfinderWiki mapping project) inside Obsidian, with note-linked, editable pins.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "harness": "node dev/harness-build.mjs && node dev/dev-server.mjs",
+    "serve-tiles": "node server/serve.mjs",
+    "download": "esbuild dev/download-cli.ts --bundle --platform=node --format=esm --outfile=dev/out/download-cli.mjs --log-level=warning && node dev/out/download-cli.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AbbyUsesAIThatCodes/PathfinderObsidianMapPlugin.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "CC-BY-NC-SA-4.0",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/AbbyUsesAIThatCodes/PathfinderObsidianMapPlugin/issues"
+  },
+  "homepage": "https://github.com/AbbyUsesAIThatCodes/PathfinderObsidianMapPlugin#readme",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "obsidian": "^1.16.0",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3",
+    "maplibre-gl": "^6.21.0",
+    "pmtiles": "^4.5.0"
+  },
+  "private": true
+}
