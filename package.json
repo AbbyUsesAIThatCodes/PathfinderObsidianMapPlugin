@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && node esbuild.config.mjs production",
     "harness": "node dev/harness-build.mjs && node dev/dev-server.mjs",
     "serve-tiles": "node server/serve.mjs",
-    "download": "esbuild dev/download-cli.ts --bundle --platform=node --format=esm --outfile=dev/out/download-cli.mjs --log-level=warning && node dev/out/download-cli.mjs"
+    "download": "esbuild dev/download-cli.ts --bundle --platform=node --format=esm --outfile=dev/out/download-cli.mjs --log-level=warning && node dev/out/download-cli.mjs",
+    "test": "esbuild dev/timeline.test.ts --bundle --platform=node --format=esm --external:maplibre-gl --alias:maplibre-worker-source=./dev/stub-worker.ts --outfile=dev/out/timeline.test.mjs --log-level=warning && node dev/out/timeline.test.mjs"
   },
   "repository": {
     "type": "git",

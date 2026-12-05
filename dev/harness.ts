@@ -8,6 +8,8 @@ import { HttpBackend } from "../src/data/backend";
 import { registerProtocols } from "../src/map/protocols";
 import { createGolarionMap, loadSearchIndex, parseWikiPopup, wikiLocationAt, WikiTexts } from "../src/map/golarionMap";
 import { PinLayer, type Pin } from "../src/map/pinLayer";
+import { applyEra, loadTimeline, present } from "../src/map/timeline";
+import { TimeSlider } from "../src/map/timeSlider";
 
 const log = (msg: string) => {
   const el = document.getElementById("log")!;
@@ -33,6 +35,15 @@ const pins: Pin[] = [
 ];
 const events: string[] = [];
 (window as unknown as Record<string, unknown>).pinEvents = events;
+const timeline = await loadTimeline(backend);
+log(`timeline (${timeline.source}): ${timeline.eras.length} eras, ${timeline.eras[0].label} … ${present(timeline).label}`);
+const slider = new TimeSlider(timeline, present(timeline), (era) => {
+  applyEra(map, era);
+  log(`era -> ${era.id} (${era.label})`);
+});
+map.addControl(slider, "top-left");
+(window as unknown as Record<string, unknown>).timeline = timeline;
+
 const layer = new PinLayer(map, {
   onOpen: (p) => (events.push(`open ${p.id}`), log(`open ${p.id}`)),
   onMenu: (p) => (events.push(`menu ${p.id}`), log(`menu ${p.id}`)),
@@ -54,5 +65,6 @@ map.on("load", async () => {
   const idx = await loadSearchIndex(backend);
   log(`search index: ${idx.length} entries, e.g. ${idx.slice(0, 3).map((e) => e.label).join(", ")}`);
   (window as unknown as Record<string, unknown>).searchIndex = idx;
+  log(`search: ${idx.reduce((n, p) => n + p.variants.length, 0)} era shapes for ${idx.length} places`);
 });
 map.on("idle", () => log(`idle at zoom ${map.getZoom().toFixed(1)}`));

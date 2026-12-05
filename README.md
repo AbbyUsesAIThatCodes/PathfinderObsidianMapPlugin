@@ -7,6 +7,7 @@ The PathfinderWiki's interactive map of Golarion inside your Obsidian vault. You
 ## What it does
 
 - **The full PathfinderWiki map** in an Obsidian tab. It has the same vector tiles, styling, labels, icons and globe view as [map.pathfinderwiki.com](https://map.pathfinderwiki.com).
+- **Timeline slider ⏳.** Golarion has changed a lot since 4608 AR. Nations rose and fell, the Worldwound opened and closed, and borders were redrawn. The slider in the top-left corner shows borders and nation and region names as they were in each of the map's 17 eras, the same ones the official site uses. Use **‹ ›** to step one era at a time and **Today** to jump back. The map remembers the year you last chose.
 - **Pins from your notes.** Any note with a `golarion: [lat, lng]` property shows up on the map.
   - Click a pin to open its note.
   - Hover over a pin to preview the note.
@@ -20,15 +21,19 @@ The PathfinderWiki's interactive map of Golarion inside your Obsidian vault. You
   ```markdown
   [Absalom](obsidian://golarion-map?note=Places/Absalom)          <- jumps to that note's pin
   [Kortos](obsidian://golarion-map?lat=31.2&lng=-0.6&zoom=7)       <- jumps to a spot
+  [Cheliax, 4710](obsidian://golarion-map?lat=40&lng=-25&zoom=5&year=4710)   <- ...as it was in 4710 AR
+  [The Inner Sea in 4700](obsidian://golarion-map?year=4700)       <- only changes the year
   ```
+  A link copied from the map while you look at an earlier era includes that `year=` automatically.
   A link to a spot marks it with a short glowing ring. A link to a note's pin makes the pin pulse.
-- **Search.** Use 🔍 in the map header, or the command *Search places on the map*. It searches your pins and the wiki's roughly 4,000 places.
+- **Search.** Use 🔍 in the map header, or the command *Search places on the map*. It searches your pins and the wiki's roughly 4,000 places, as they were in the era you are viewing. Places from other eras still show up, marked ⏳ with their era, and picking one moves the slider there.
 - **Commands:**
   - Open map
   - Show this note on the map
   - Pin this note at the centre of the map
   - Insert link to the current map view
   - Copy map link for this note's pin
+  - Show the map in another year… (type a year such as `4707`)
   - Toggle pin editing
   - Download or update the offline map
 
@@ -78,6 +83,17 @@ The `demo-vault/` folder is a ready-made test vault with a few pinned places (Ab
 
 - `npm run harness` runs the map core (tiles, style, pins, wiki popups, search) in a plain browser at `http://localhost:8790/?src=proxy`, without Obsidian. Use `?src=http://localhost:8765` to test against `server/serve.mjs` instead.
 - `npm run download -- <folder>` makes an offline copy from the command line.
+- `npm test` runs the checks for the timeline, search-by-era and links.
+
+### Where the timeline's years come from
+
+The tiles only know era numbers (`timeIndex`: 0 is the present, −1, −2… are earlier eras). The years each number stands for are built into the official site's JavaScript. The plugin looks for them in this order:
+
+1. `timeline.json` in an offline copy, which the downloader saves.
+2. The official site's JavaScript, read when the map opens.
+3. A snapshot built into the plugin, used only when neither of the above is available.
+
+So the slider stays in step even when the PathfinderWiki adds a new era.
 
 The source is laid out like this:
 

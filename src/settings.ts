@@ -13,6 +13,8 @@ export interface GolarionMapSettings {
   newNoteFolder: string;
   defaultJumpZoom: number;
   lastView: { lng: number; lat: number; zoom: number };
+  /** Year (AR) the timeline was last set to; null = the present day. */
+  lastYear: number | null;
 }
 
 export const DEFAULT_SETTINGS: GolarionMapSettings = {
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS: GolarionMapSettings = {
   newNoteFolder: "",
   defaultJumpZoom: 9,
   lastView: { lng: -23.86, lat: 46.1, zoom: 3.5 },
+  lastYear: null,
 };
 
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(0)} MB`;

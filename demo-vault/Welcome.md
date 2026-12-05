@@ -12,3 +12,8 @@ Links into the map:
 - [Absalom](obsidian://golarion-map?note=Places/Absalom)
 - [Sandpoint](obsidian://golarion-map?note=Places/Sandpoint)
 - [The Inner Sea, zoomed out](obsidian://golarion-map?lat=38&lng=-10&zoom=4)
+
+Links with a year (the ⏳ slider moves to match):
+
+- [The Inner Sea before 4609 AR (Lastwall and the Worldwound)](obsidian://golarion-map?lat=42&lng=-8&zoom=3.6&year=4600)
+- [The Inner Sea in 4707](obsidian://golarion-map?lat=38&lng=-10&zoom=4&year=4707)
